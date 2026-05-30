@@ -1,0 +1,255 @@
+﻿@page "/admin/booking"
+@using Restaurant.DTOs
+@using Restaurant.Services.Interfaces
+
+@rendermode InteractiveServer
+
+<PageTitle>Admin Booking Dashboard</PageTitle>
+
+<div class="container mt-4 pb-5 position-relative">
+
+    <div class="d-flex flex-column flex-sm-row justify-content-between align-items-start align-items-sm-center mb-4 gap-3">
+        <div>
+            <h3 class="fw-bold text-dark mb-1">Admin Management Dashboard</h3>
+            <p class="text-muted mb-0">Review current floor timelines, update assignments, or append reservation entries in real-time.</p>
+        </div>
+        <button class="btn btn-primary shadow-sm fw-bold px-3" @onclick="openAddPanel">
+            <i class="bi bi-plus-circle me-2"></i>Add New Booking
+        </button>
+    </div>
+
+    <div class="card border-0 shadow-sm mb-4 bg-white">
+        <div class="card-body p-3">
+            <div class="row align-items-center">
+                <div class="col-md-6 mb-2 mb-md-0">
+                    <h5 class="mb-0 text-secondary fw-semibold">
+                        <i class="bi bi-journal-bookmark-fill me-2 text-primary"></i>Live Reservations List
+                    </h5>
+                </div>
+                <div class="col-md-6">
+                    <div class="input-group">
+                        <span class="input-group-text bg-light border-end-0 text-muted">
+                            <i class="bi bi-search"></i>
+                        </span>
+                        <input type="text"
+                               class="form-control border-start-0 bg-light"
+                               placeholder="Search across names, emails, phones, tables..."
+                               @bind-value="SearchTerm"
+                               @bind-value:event="onInput" />
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="card border-0 shadow-sm">
+        <div class="card-body p-0">
+            @if (_allBookings == null)
+            {
+                <div class="d-flex align-items-center justify-content-center p-5">
+                    <div class="spinner-border text-primary me-3" role="status"></div>
+                    <span class="text-muted fw-medium">Fetching real-time dashboard layout...</span>
+                </div>
+            }
+            else if (!filteredBookings.Any())
+            {
+                <div class="p-5 text-center text-muted">
+                    <i class="bi bi-inbox fs-2 d-block mb-2 text-light"></i>
+                    No reservations matched your criteria or exist in the system logs.
+                </div>
+            }
+            else
+            {
+                <div class="table-responsive">
+                    <table class="table table-hover align-middle mb-0">
+                        <thead class="table-light border-bottom text-uppercase fs-7 text-secondary">
+                            <tr>
+                                <th class="py-3">Table</th>
+                                <th class="py-3">Customer Profile</th>
+                                <th class="py-3">Contact Details</th>
+                                <th class="py-3 text-center">Party</th>
+                                <th class="py-3">Reservation Date</th>
+                                <th class="py-3">Seating Window</th>
+                                <th class="text-center pe-4 py-3">Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody class="border-top-0">
+                            @foreach (var booking in filteredBookings)
+                            {
+                                <tr>
+                                    <td class="ps-4">
+                                        <span class="badge bg-secondary-subtle text-secondary fs-6 px-2.5 py-1.5 rounded">
+                                            #@booking.TableNumber
+                                        </span>
+                                    </td>
+                                    <td>
+                                        <div class="fw-semibold text-dark">@booking.CustomerName</div>
+                                    </td>
+                                    <td>
+                                        <div class="small text-dark mb-0.5"><i class="bi bi-telephone text-muted me-1.5"></i>@booking.CustomerNumber</div>
+                                        <div class="small text-muted"><i class="bi bi-envelope text-muted me-1.5"></i>@booking.CustomerEmail</div>
+                                    </td>
+                                    <td class="text-center">
+                                        <span class="fw-medium text-dark">@booking.PartySize</span>
+                                    </td>
+                                    <td>
+                                        <span class="text-dark">@(booking.ReservationDate?.ToShortDateString() ?? "—")</span>
+                                    </td>
+                                    <td>
+                                        <div class="d-flex align-items-center text-dark small gap-1 fw-medium">
+                                            <i class="bi bi-clock text-primary me-1"></i>
+                                            @(booking.StartTime?.ToShortTimeString() ?? "—")
+                                            <span class="text-muted fw-normal mx-0.5">to</span>
+                                            @(booking.EndTime?.ToShortTimeString() ?? "—")
+                                        </div>
+                                    </td>
+                                    <td class="text-center pe-4">
+                                        <div class="btn-group shadow-sm rounded">
+                                            <button class="btn btn-outline-secondary btn-sm px-2.5" @onclick="() => prepareEdit(booking)" title="Edit">
+                                                <i class="bi bi-pencil-fill me-1"></i> Edit
+                                            </button>
+                                            <button class="btn btn-outline-danger btn-sm px-2.5" @onclick="() => deleteBooking(booking.Id)" title="Delete">
+                                                <i class="bi bi-trash-fill me-1"></i> Delete
+                                            </button>
+                                        </div>
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+        </div>
+    </div>
+
+    @if (isAdding || isEditing)
+    {
+        <div class="modal-backdrop fade show" style="background-color: rgba(15, 23, 42, 0.6); z-index: 1040;"></div>
+
+        <div class="modal d-block show" tabindex="-1" style="z-index: 1050; padding-top: 8vh;">
+            <div class="modal-dialog modal-dialog-centered modal-md">
+                <div class="modal-content shadow-lg border-0 rounded-4 overflow-hidden">
+
+                    <div class="modal-header py-3 text-white @(isAdding ? "bg-success" : "bg-primary")">
+                        <h5 class="modal-title fw-bold">
+                            <i class="bi @(isAdding ? "bi-plus-circle-fill" : "bi-pencil-square") me-2"></i>
+                            @(isAdding ? "Configure New Seating Record" : $"Modify Booking Reference #{selectedBookingId}")
+                        </h5>
+                        <button type="button" class="btn-close btn-close-white" @onclick="closePanels"></button>
+                    </div>
+
+                    <EditForm Model="@bookingRequest" OnValidSubmit="@(isAdding? HandleBooking : handleUpdate)" FormName="adminBookingDialogForm">
+                        <DataAnnotationsValidator />
+
+                        <div class="modal-body bg-light px-4 py-4">
+
+                            <div class="mb-3">
+                                <label class="form-label small fw-bold text-secondary">Customer Name</label>
+                                <InputText @bind-Value="bookingRequest.CustomerName" class="form-control" placeholder="Jane Doe" />
+                                <ValidationMessage For="() => bookingRequest.CustomerName" class="text-danger small mt-1" />
+                            </div>
+
+                            <div class="row mb-3">
+                                <div class="col-sm-6 mb-3 mb-sm-0">
+                                    <label class="form-label small fw-bold text-secondary">Email Address</label>
+                                    <InputText type="email" @bind-Value="bookingRequest.CustomerEmail" class="form-control" placeholder="name@domain.com" />
+                                    <ValidationMessage For="() => bookingRequest.CustomerEmail" class="text-danger small mt-1" />
+                                </div>
+                                <div class="col-sm-6">
+                                    <label class="form-label small fw-bold text-secondary">Phone Number</label>
+                                    <InputText type="tel" @bind-Value="bookingRequest.CustomerNumber" class="form-control" placeholder="087 123 4567" />
+                                    <ValidationMessage For="() => bookingRequest.CustomerNumber" class="text-danger small mt-1" />
+                                </div>
+                            </div>
+
+                            <div class="mb-4">
+                                <label class="form-label small fw-bold text-secondary">Party Size</label>
+                                <InputSelect @bind-Value="bookingRequest.PartySize" class="form-select">
+                                    @for (int i = 1; i <= 10; i++)
+                                    {
+                                        if ( i == 1)
+                                        {
+                                            <option value="@i">@i Guest</option>
+
+                                        }
+                                        else
+                                        {
+                                            <option value="@i">@i Guests</option>
+                                        }
+                                    }
+                                </InputSelect>
+                            </div>
+
+                            <div class="mb-4">
+                                <label class="form-label d-block small fw-bold text-secondary mb-2">Arrival Slot Placement</label>
+                                <div class="d-flex flex-wrap gap-2 max-height-slot overflow-y-auto p-1 bg-white border rounded border-light-subtle">
+                                    @foreach (var slot in availableSlots)
+                                    {
+                                        bool isSelected = bookingRequest.StartTime == slot;
+                                        string buttonStyle = isSelected ? "btn-primary shadow-xs" : "btn-outline-secondary text-dark border-light-subtle";
+
+                                        <button type="button"
+                                                class="btn btn-sm flex-fill py-2 px-3 fw-medium @buttonStyle"
+                                                @onclick="() => SelectTime(slot)">
+                                            @slot.ToString("h:mm tt")
+                                        </button>
+                                    }
+                                </div>
+
+                                @if (bookingRequest.StartTime != null)
+                                {
+                                    <div class="mt-2 text-success small fw-semibold">
+                                        <i class="bi bi-check-circle-fill me-1"></i>Selected Time: <strong>@bookingRequest.StartTime?.ToString("h:mm tt")</strong>
+                                    </div>
+                                }
+                                else
+                                {
+                                    <div class="mt-2 text-muted small"><i class="bi bi-info-circle me-1"></i>Please specify a scheduled time context window.</div>
+                                }
+                            </div>
+
+                            <div class="mb-2">
+                                <label for="bookingDate" class="form-label small fw-bold text-secondary">Target Calendar Date</label>
+                                <InputDate id="bookingDate"
+                                           @bind-Value="bookingRequest.ReservationDate"
+                                           @bind-Value:after="GenerateTimeSlots"
+                                           class="form-control"
+                                           min="@DateTime.Today.ToString("yyyy-MM-dd")" />
+                                <ValidationMessage For="() => bookingRequest.ReservationDate" class="text-danger small mt-1" />
+                            </div>
+
+                            @if (!string.IsNullOrEmpty(errorMessage))
+                            {
+                                <div class="alert alert-danger d-flex align-items-center mt-3 mb-0 py-2 small" role="alert">
+                                    <i class="bi bi-exclamation-triangle-fill me-2"></i>
+                                    <div>@errorMessage</div>
+                                </div>
+                            }
+                        </div>
+
+                        <div class="modal-footer bg-light px-4 py-3 border-top justify-content-end gap-2">
+                            <button type="button" class="btn btn-light border px-4 fw-medium" @onclick="closePanels">Cancel</button>
+                            <button type="submit" class="btn px-4 fw-bold @(isAdding ? "btn-success" : "btn-primary")">
+                                <i class="bi bi-check-lg me-1"></i>@(isAdding ? "Save Booking" : "Apply Changes")
+                            </button>
+                        </div>
+                    </EditForm>
+                </div>
+            </div>
+        </div>
+    }
+</div>
+
+<style>
+    .max-height-slot {
+        max-height: 145px;
+    }
+
+    .fs-7 {
+        font-size: 0.775rem;
+    }
+
+    .shadow-xs {
+        box-shadow: 0 1px 2px 0 rgba(0, 0, 0, 0.05);
+    }
+</style>

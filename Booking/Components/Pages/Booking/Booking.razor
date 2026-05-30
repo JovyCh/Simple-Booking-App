@@ -1,0 +1,98 @@
+﻿@page "/booking"
+@using Restaurant.DTOs
+@using Restaurant.Services.Interfaces
+
+@rendermode InteractiveServer
+
+<PageTitle>Booking</PageTitle>
+
+<h3>Book Your Table</h3>
+<p class="text-muted">Welcome to our reservation booking assistant! Please complete your details below.</p>
+
+<EditForm Model="@bookingRequest" OnValidSubmit="HandleBooking" FormName="restaurantBookingForm">
+
+    <DataAnnotationsValidator />
+    <ValidationSummary />
+
+    <div class="booking-form card p-4 shadow-sm max-width-md">
+
+        <div class="mb-3">
+            <label class="form-label fw-bold">Name</label>
+            <InputText @bind-Value="bookingRequest.CustomerName" class="form-control" placeholder="John Doe" />
+        </div>
+
+        <div class="row mb-3">
+            <div class="col">
+                <label class="form-label fw-bold">Email</label>
+                <InputText type="email" @bind-Value="bookingRequest.CustomerEmail" class="form-control" placeholder="john@example.com" />
+            </div>
+            <div class="col">
+                <label class="form-label fw-bold">Phone</label>
+                <InputText type="tel" @bind-Value="bookingRequest.CustomerNumber" class="form-control" placeholder="(555) 000-0000" />
+            </div>
+        </div>
+
+        <div class="mb-3">
+            <label class="form-label fw-bold">Party Size</label>
+            <InputSelect @bind-Value="bookingRequest.PartySize" class="form-control">
+                @for (int i = 1; i <= 10; i++)
+                {
+                    if (i == 1)
+                    {
+                        <option value="@i">@i Person</option>
+                    }
+                    else
+                    {
+                        <option value="@i">@i People</option>
+                    }
+                }
+            </InputSelect>
+        </div>
+
+        <div class="mb-3">
+            <label class="form-label d-block fw-bold">Select an Available Time</label>
+            <div class="d-flex flex-wrap gap-2">
+                @foreach (var slot in availableSlots)
+                {
+                    bool isSelected = bookingRequest.StartTime == slot;
+                    string buttonStyle = isSelected ? "btn-primary" : "btn-outline-primary";
+
+                    <button type="button"
+                            class="btn @buttonStyle"
+                            @onclick="() => SelectTime(slot)">
+                        @slot.ToString("h:mm tt")
+                    </button>
+                }
+            </div>
+
+            @if (bookingRequest.StartTime != null)
+            {
+                var computedEndTime = bookingService.CalculateStandardDuration(bookingRequest.StartTime, bookingRequest.PartySize);
+                <div class="mt-2 text-success small fw-bold">
+                    <i class="bi bi-clock-history"></i> Reserved seating window:
+                    @bookingRequest.StartTime?.ToString("h:mm tt") to @computedEndTime.ToString("h:mm tt")
+                </div>
+            }
+            else
+            {
+                <div class="mt-2 text-muted small">Please select a preferred arrival time slot.</div>
+            }
+        </div>
+
+        <div class="mb-3">
+            <label for="bookingDate" class="form-label fw-bold">Select Date</label>
+            <InputDate id="bookingDate"
+                       @bind-Value="bookingRequest.ReservationDate"
+                       class="form-control"
+                       min="@DateTime.Today.ToString("yyyy-MM-dd")" />
+            <ValidationMessage For="() => bookingRequest.ReservationDate" class="text-danger" />
+        </div>
+
+        @if (!string.IsNullOrEmpty(errorMessage))
+        {
+            <div class="alert alert-danger">@errorMessage</div>
+        }
+
+        <button type="submit" class="btn btn-success mt-2 w-100 fw-bold">Confirm Booking</button>
+    </div>
+</EditForm>

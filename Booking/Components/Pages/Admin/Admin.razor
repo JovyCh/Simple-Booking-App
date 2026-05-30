@@ -1,0 +1,165 @@
+﻿@page "/admin/table"
+@using Restaurant.DTOs
+@using Restaurant.Models
+@using Restaurant.Services.Interfaces
+@rendermode InteractiveServer
+
+<PageTitle>Admin</PageTitle>
+
+<div class="container mt-4 position-relative">
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <div>
+            <h3>Admin Management Dashboard</h3>
+            <p class="text-muted mb-0">Manage floor plans, update table capacities, or add assets in real-time.</p>
+        </div>
+
+        <button class="btn btn-primary shadow-sm" @onclick="openAddPanel">
+            <i class="bi bi-plus-circle me-1"></i> Add New Table
+        </button>
+    </div>
+
+    @if (!string.IsNullOrEmpty(errorMessage))
+    {
+        <div class="alert alert-danger mb-3 py-2 small">@errorMessage</div>
+    }
+
+    <div class="card p-4 shadow-sm">
+        <h4 class="mb-3 text-muted">Current Restaurant Layout</h4>
+
+        @if (tables == null)
+        {
+            <div class="d-flex align-items-center p-3">
+                <div class="spinner-border text-primary me-3" role="status"></div>
+                <span>Fetching real-time table layout...</span>
+            </div>
+        }
+        else if (!tables.Any())
+        {
+            <div class="alert alert-info mb-0">
+                No tables are currently configured in the database system.
+            </div>
+        }
+        else
+        {
+            <table class="table table-hover align-middle">
+                <thead class="table-dark">
+                    <tr>
+                        <th>Table Number</th>
+                        <th>Capacity</th>
+                        <th class="text-center">Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var table in tables)
+                    {
+                        <tr>
+                            <td>#@table.TableNumber</td>
+                            <td>@table.Capacity Guests</td>
+                            <td class="text-center">
+                                <button class="btn btn-outline-secondary btn-sm me-1"
+                                        @onclick="() => prepareEdit(table)">
+                                    <i class="bi bi-pencil"></i> Edit
+                                </button>
+                                <button class="btn btn-outline-danger btn-sm"
+                                        @onclick="() => deleteTables(table.Id)">
+                                    <i class="bi bi-trash"></i> Delete
+                                </button>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        }
+    </div>
+
+    @if (isAdding || isEditing)
+    {
+        <div class="modal-backdrop fade show" style="background-color: rgba(0, 0, 0, 0.55); z-index: 1040;"></div>
+
+        <div class="modal d-block" tabindex="-1" style="z-index: 1050; padding-top: 10vh;">
+            <div class="modal-dialog">
+
+                @if (isAdding)
+                {
+                    <div class="modal-content shadow-lg border-0">
+                        <div class="modal-header bg-success text-white">
+                            <h5 class="modal-title"><i class="bi bi-plus-circle me-2"></i>Configure New Dining Asset</h5>
+                            <button type="button" class="btn-close btn-close-white" @onclick="closePanels"></button>
+                        </div>
+                        <div class="modal-body bg-light">
+                            <EditForm Model="@tableRequest" OnValidSubmit="handleTable" FormName="tableForm">
+                                <DataAnnotationsValidator />
+                                <ValidationSummary class="text-danger small mb-3" />
+
+                                <div class="mb-3">
+                                    <label class="form-label fw-bold">Table Number</label>
+                                    <InputNumber @bind-Value="tableRequest.TableNumber" class="form-control" placeholder="e.g. 5" />
+                                </div>
+
+                                <div class="mb-3">
+                                    <label class="form-label fw-bold">Max Size</label>
+                                    <InputSelect @bind-Value="tableRequest.Capacity" class="form-control">
+                                        <option value="0">-- Select Capacity --</option>
+                                        @for (int i = 1; i <= 10; i++)
+                                        {
+                                            if ( i == 1)
+                                            {
+                                                <option value="@i">@i Person</option>
+                                            }
+                                            else
+                                            {
+                                                <option value="@i">@i People</option>
+                                            }
+                                        }
+                                    </InputSelect>
+                                </div>
+
+                                <div class="modal-footer px-0 pb-0 pt-3 border-0 bg-light">
+                                    <button type="button" class="btn btn-secondary" @onclick="closePanels">Cancel</button>
+                                    <button type="submit" class="btn btn-success px-4">Create Table</button>
+                                </div>
+                            </EditForm>
+                        </div>
+                    </div>
+                }
+                else if (isEditing && tableRequest != null)
+                {
+                    <div class="modal-content shadow-lg border-0">
+                        <div class="modal-header bg-primary text-white">
+                            <h5 class="modal-title"><i class="bi bi-pencil-square me-2"></i>Editing Table #@selectedTableId</h5>
+                            <button type="button" class="btn-close btn-close-white" @onclick="closePanels"></button>
+                        </div>
+                        <div class="modal-body bg-light">
+                            <EditForm Model="@tableRequest" OnValidSubmit="handleUpdate" FormName="editTableForm">
+                                <DataAnnotationsValidator />
+                                <ValidationSummary class="text-danger small mb-3" />
+
+                                <div class="mb-3">
+                                    <label class="form-label fw-bold">Table Number</label>
+                                    <InputNumber @bind-Value="tableRequest.TableNumber" class="form-control" />
+                                </div>
+
+                                <div class="mb-3">
+                                    <label class="form-label fw-bold">Max Size / Capacity</label>
+                                    <InputSelect @bind-Value="tableRequest.Capacity" class="form-control">
+                                        @for (int i = 1; i <= 10; i++)
+                                        {
+                                            <option value="@i">@i @(i == 1 ? "Person" : "People")</option>
+                                        }
+                                    </InputSelect>
+                                </div>
+
+                                <div class="modal-footer px-0 pb-0 pt-3 border-0 bg-light">
+                                    <button type="button" class="btn btn-secondary" @onclick="closePanels">Cancel</button>
+                                    <button type="submit" class="btn btn-primary px-4">Save Changes</button>
+                                </div>
+                            </EditForm>
+                        </div>
+                    </div>
+                }
+
+            </div>
+        </div>
+    }
+</div>
+
